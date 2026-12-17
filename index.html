@@ -426,70 +426,30 @@ function resign(){
   Engine.cancel();G.token++;G.thinking=false;G.over='You resigned — Stockfish wins.';render();
 }
 
-/* ---------- Input: click, tap and drag ---------- */
+/* ---------- Input: reliable tap-to-move on mobile and desktop ---------- */
 function select(sq){G.sel=sq;G.legal=G.chess.moves({square:sq,verbose:true});paintBoard()}
-function ghostOff(){document.querySelectorAll('.ghost').forEach(g=>g.remove())}
 const bd=$('#board');
 bd.addEventListener('contextmenu',e=>e.preventDefault());
-bd.addEventListener('click',e=>{
-  const boardOnly=document.fullscreenElement===boardWrap||document.body.classList.contains('board-only-mode');
-  if(!boardOnly||!canPlay())return;
-  const square=e.target.closest('.sq[data-sq]');if(!square)return;
-  const sq=square.dataset.sq,p=G.chess.get(sq);
-  if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){tryMove(G.sel,sq);return}
-  if(p&&p.color===G.chess.turn())select(sq);
-  else{G.sel=null;G.legal=[];paintBoard()}
-});
-
+/* Use one pointer path in every layout. Dragging relied on pointer capture and
+   synthetic clicks, which are inconsistent in Android WebViews/fullscreen.
+   A tap selects a piece; a second tap chooses its destination. */
 bd.addEventListener('pointerdown',e=>{
-  /* In fullscreen, let the browser synthesize a click for each tap.
-     Handling the same touch in pointerdown is unreliable on Android. */
-  const boardOnly=document.fullscreenElement===boardWrap||document.body.classList.contains('board-only-mode');
-  if(boardOnly)return;
-  if(!canPlay())return;const s=e.target.closest('.sq');if(!s)return;
-  const sq=s.dataset.sq,p=G.chess.get(sq);
-  if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){tryMove(G.sel,sq);return}
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  if(!canPlay())return;
+  const square=e.target.closest('.sq[data-sq]');
+  if(!square)return;
+  e.preventDefault();
+  const sq=square.dataset.sq,p=G.chess.get(sq);
+  if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){
+    tryMove(G.sel,sq);
+    return;
+  }
   if(p&&p.color===G.chess.turn()){
-    const again=G.sel===sq;select(sq);
-    G.drag={from:sq,x:e.clientX,y:e.clientY,on:false,again,piece:pc(p.type,p.color)};
-    try{bd.setPointerCapture(e.pointerId)}catch(_){}
-  }else{G.sel=null;G.legal=[];paintBoard()}
+    select(sq);
+    return;
+  }
+  G.sel=null;G.legal=[];paintBoard();
 });
-bd.addEventListener('pointermove',e=>{
-  const d=G.drag;if(!d)return;
-  if(!d.on){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)return;
-    d.on=true;const g=document.createElement('div');g.className='ghost';g.innerHTML=d.piece;$('.app').appendChild(g);paintBoard()}
-  const g=$('.ghost');if(g){g.style.left=e.clientX+'px';g.style.top=e.clientY+'px'}
-});
-const endDrag=(e,cancel)=>{
-  const d=G.drag;if(!d)return;G.drag=null;ghostOff();
-  if(d.on){
-    /* Resolve the destination from the board's live rectangle, not the
-       event target. Pointer capture and fullscreen scaling can make
-       elementFromPoint report a stale/misaligned square on mobile. */
-    let dest=null;
-    if(!cancel){
-      /* Resolve against the actual rendered square rectangles. This is
-         more reliable than scaling the whole board rectangle on mobile
-         fullscreen, where viewport resizing and pointer capture can make
-         the board's measured dimensions differ slightly from its grid. */
-      const x=e.clientX,y=e.clientY;
-      const squares=bd.querySelectorAll('.sq[data-sq]');
-      for(const square of squares){
-        const r=square.getBoundingClientRect();
-        if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom){
-          dest=square.dataset.sq;
-          break;
-        }
-      }
-    }
-    if(dest&&dest!==d.from&&tryMove(d.from,dest))return;
-    paintBoard();
-  }else if(d.again&&!cancel){G.sel=null;G.legal=[];paintBoard()}
-};
-bd.addEventListener('pointerup',e=>endDrag(e,false));
-bd.addEventListener('pointercancel',e=>endDrag(e,true));
-
 /* ---------- Controls ---------- */
 const boardWrap=$('#bw'),boardOnlyBtn=$('#boardOnlyBtn');
 let boardOnlyFallback=false;
