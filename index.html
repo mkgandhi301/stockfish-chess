@@ -343,12 +343,13 @@ async function engineTurn(q){
   const [r]=await Promise.all([Engine.search({fen,depth:L.depth,skill:L.skill,onInfo:i=>{if(G.token===t)showInfo(i,fen,'play')}}),new Promise(resolve=>setTimeout(resolve,1700))]);
   if(!r||G.token!==t||G.chess.fen()!==fen)return;   /* cancelled or stale: never apply */
   G.thinking=false;
+  const engineSide=G.chess.turn();
   const u=r.bestmove;
   if(!u||u==='(none)'){checkOver();render();return}
   const mv=G.chess.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
   if(!mv){G.fatal='Stockfish sent an illegal move ('+u+'); no substitute move was played.';render();return}
   if(r.info){judge(q,r.info,fen);G.botPending={before:num(toW(r.info,fen)),at:Date.now()};}
-  G.clock.b+=G.clock.inc;clockSwitch(G.playerColor);G.last=[mv.from,mv.to];G.lastAt.b=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});G.token++;
+  G.clock[engineSide]+=G.clock.inc;clockSwitch(G.playerColor);G.last=[mv.from,mv.to];G.lastAt[engineSide]=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});G.token++;
   checkOver();render();analyse();
 }
 function tryMove(from,to){
