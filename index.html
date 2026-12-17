@@ -262,7 +262,7 @@ function paintClocks(){
   $('#clockTop').classList.toggle('active',c.running==='b');$('#clockBottom').classList.toggle('active',c.running==='w');
 }
 function clockSwitch(side){const c=G.clock,now=Date.now();if(c.running){c[c.running]=Math.max(0,c[c.running]-(now-c.last)/1000)}c.running=side;c.last=now;paintClocks()}
-function clockTick(){const c=G.clock;if(c.running){const now=Date.now();c[c.running]=Math.max(0,c[c.running]-(now-c.last)/1000);c.last=now;if(c[c.running]<=0){c.running=null;G.over=(c.running==='w'?'Time out — Stockfish wins.':'Time out — you win.');render()}else paintClocks()}}
+function clockTick(){const c=G.clock;if(c.running&&!G.over){const now=Date.now(),side=c.running;c[side]=Math.max(0,c[side]-(now-c.last)/1000);c.last=now;if(c[side]<=0){c.running=null;G.over=(side===G.playerColor?'Time out — Stockfish wins.':'Time out — you win.');Engine.cancel();G.token++;G.thinking=false;render()}else paintClocks()}}
 function paintSide(){
   paintClocks();
   const h=G.chess.history({verbose:true}),cap={w:[],b:[]};
@@ -337,7 +337,7 @@ function playerMove(from,to,promo){
   engineTurn(q);
 }
 async function engineTurn(q){
-  if(G.override&&G.chess.turn()==='b'){G.thinking=false;G.sel=null;G.legal=[];G.bmL='Choose Stockfish move';G.bm='Select a black piece and move it';render();return}
+  if(G.override&&G.chess.turn()!==G.playerColor){G.thinking=false;G.sel=null;G.legal=[];G.bmL='Choose your move';G.bm='Select a piece and make the engine-side move';render();return}
   clockSwitch(G.chess.turn());
   const t=G.token,fen=G.chess.fen(),L=LV[G.level];
   G.thinking=true;G.depth=null;G.pv='';G.bm=null;render();
@@ -457,7 +457,7 @@ $('#bUndo').onclick=undo;
 $('#bFlip').onclick=()=>{G.orient=G.orient==='w'?'b':'w';render()};
 $('#bResign').onclick=resign;
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('button[data-ply]');if(b)rewindToPly(+b.dataset.ply)});
-$('#bOverride').onclick=()=>{G.override=!G.override;$('#bOverride').textContent='Control next Stockfish move: '+(G.override?'On':'Off');$('#bOverride').setAttribute('aria-pressed',String(G.override));if(G.override&&G.chess.turn()==='b'&&G.thinking){Engine.cancel();G.token++;G.thinking=false;render();}};
+$('#bOverride').onclick=()=>{G.override=!G.override;$('#bOverride').textContent='Control next Stockfish move: '+(G.override?'On':'Off');$('#bOverride').setAttribute('aria-pressed',String(G.override));if(G.override&&G.chess.turn()!==G.playerColor&&G.thinking){Engine.cancel();G.token++;G.thinking=false;G.sel=null;G.legal=[];render();}};
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{G.playerColor=b.dataset.color;G.orient=G.playerColor;document.querySelectorAll('[data-color]').forEach(x=>{const on=x.dataset.color===G.playerColor;x.classList.toggle('active',on);x.setAttribute('aria-pressed',String(on))});$('#bOverride').textContent='Control next Stockfish move: Off';G.override=false;resetGame(true)});
 function setTimeControl(base,inc=0){if(!Number.isFinite(base)||base<1||base>10800||!Number.isFinite(inc)||inc<0||inc>180) return alert('Enter a valid time: 1 second to 3 hours, increment 0–180 seconds.');G.clockBase=base;G.clockInc=inc;G.clock={w:base,b:base,inc,running:G.chess.turn(),last:Date.now(),enabled:true};G.over=null;paintClocks();paintStatus()}
 $('#timeControl').onchange=e=>{const manual=e.target.value==='manual';$('#manualTime').classList.toggle('show',manual);if(!manual){const [base,inc]=e.target.value.split(',').map(Number);setTimeControl(base,inc)}};
@@ -508,7 +508,7 @@ $('#tst').onclick=async e=>{
   resetGame(true);G.legal=G.chess.moves({square:'e2',verbose:true});G.sel='e2';tryMove('e2','e4');
   ok('Input locked while engine thinks',!canPlay()&&G.thinking);
   ok('Engine replied automatically',await wait(()=>!G.thinking&&G.chess.history().length===2,90000));
-  undo();ok('Undo removes both plies',G.chess.history().length===0&&G.chess.turn()==='w');
+  undo();ok('Undo restores the human turn',G.chess.history().length===0&&G.chess.turn()===G.playerColor);
   resetGame(false);ok('Restart resets to start position',G.chess.fen()===START);
 };
 })();
