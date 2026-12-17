@@ -22,7 +22,7 @@ h2{font:600 14px/1 system-ui,sans-serif;color:var(--mute);margin:0 0 10px}
 @media(prefers-reduced-motion:reduce){.pill i{animation:none!important}#evalfill{transition:none!important}}
 main{display:grid;grid-template-columns:auto minmax(270px,1fr);gap:16px;align-items:start}
 @media(max-width:860px){main{grid-template-columns:1fr}}
-.board-toolbar{display:flex;justify-content:flex-end;margin:0 0 6px}.clock-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;font-variant-numeric:tabular-nums}.clock{font-size:18px;font-weight:700;letter-spacing:.04em;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-width:74px;text-align:center}.clock.active{border-color:var(--hl);color:var(--hl)}.clock-tools{display:flex;gap:4px}.clock-tools button{min-height:30px;padding:3px 8px;font-size:12px}.cap{min-height:26px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);padding:2px 0}
+.board-toolbar{display:flex;justify-content:flex-end;margin:0 0 6px}.clock-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;font-variant-numeric:tabular-nums}.clock{font-size:18px;font-weight:700;letter-spacing:.04em;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-width:74px;text-align:center}.clock.active{border-color:var(--hl);color:var(--hl)}.clock-tools{display:flex;gap:4px}.clock-tools button{min-height:30px;padding:3px 8px;font-size:12px}.choice-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.choice-row strong{color:var(--mute);font-size:13px}.choice-row button.active{background:var(--hl);color:#1b1608;border-color:var(--hl);font-weight:700}.manual-time{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}.manual-time.show{display:flex}.manual-time input{width:76px;min-height:38px;background:#202b35;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}.cap{min-height:26px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);padding:2px 0}
 .cap .t{display:flex;flex-wrap:wrap;font-size:20px;line-height:1}
 .cap .t .p{margin-right:-5px;filter:none}
 .liveAcc{margin-left:auto;font-size:12px;color:var(--hl);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -97,6 +97,7 @@ body:has(#bw:fullscreen) main,body.board-only-mode main{display:block}
     <section>
       <div class="cap"><span>Stockfish took</span><span class="t" id="capTop"></span><span class="liveAcc" id="botAcc">Accuracy — · 0 moves</span></div>
       <div class="board-toolbar"><button id="boardOnlyBtn" type="button" aria-label="Enter board-only fullscreen">⛶ Board only</button></div>
+      <div class="choice-row" id="colorChoice"><strong>YOU PLAY AS</strong><button type="button" class="active" data-color="w" aria-pressed="true">White</button><button type="button" data-color="b" aria-pressed="false">Black</button></div>
       <div class="clock-row"><span>Stockfish clock</span><strong class="clock" id="clockTop">05:00</strong><div class="clock-tools"><button type="button" data-clock="b" data-adjust="-15">−15s</button><button type="button" data-clock="b" data-adjust="15">+15s</button></div></div>
       <div class="bw" id="bw">
         <div id="evalbar" title="Evaluation (white advantage fills the bar)"><div id="evalfill"></div></div>
@@ -112,8 +113,8 @@ body:has(#bw:fullscreen) main,body.board-only-mode main{display:block}
         <button id="bUndo">Undo</button>
         <button id="bFlip">Flip Board</button>
         <button id="bResign">Resign</button><button id="bOverride" aria-pressed="false">Control next Stockfish move: Off</button>
-        <select id="playerColor" aria-label="Play as"><option value="w" selected>Play as White</option><option value="b">Play as Black</option></select>
-        <select id="timeControl" aria-label="Time control"><option value="60,0">1 min</option><option value="180,2">3 + 2</option><option value="300,0" selected>5 min</option><option value="600,0">10 min</option><option value="900,10">15 + 10</option></select>
+        <select id="timeControl" aria-label="Time control"><option value="180,0">3 min</option><option value="300,0" selected>5 min</option><option value="600,0">10 min</option><option value="900,10">15 + 10</option><option value="manual">Manual timing…</option></select>
+        <div class="manual-time" id="manualTime"><label>Minutes <input id="manualMinutes" type="number" min="0" max="180" value="5" inputmode="numeric"></label><label>Seconds <input id="manualSeconds" type="number" min="0" max="59" value="0" inputmode="numeric"></label><button type="button" id="applyManualTime" class="pri">Apply time</button></div>
         <select id="level" aria-label="Difficulty">
           <option>Beginner</option><option>Easy</option><option selected>Casual (~80%)</option><option>Medium</option><option>Hard</option><option>Expert</option>
         </select>
@@ -449,8 +450,10 @@ $('#bFlip').onclick=()=>{G.orient=G.orient==='w'?'b':'w';render()};
 $('#bResign').onclick=resign;
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('button[data-ply]');if(b)rewindToPly(+b.dataset.ply)});
 $('#bOverride').onclick=()=>{G.override=!G.override;$('#bOverride').textContent='Control next Stockfish move: '+(G.override?'On':'Off');$('#bOverride').setAttribute('aria-pressed',String(G.override));if(G.override&&G.chess.turn()==='b'&&G.thinking){Engine.cancel();G.token++;G.thinking=false;render();}};
-$('#playerColor').onchange=e=>{G.playerColor=e.target.value;G.orient=G.playerColor;$('#bOverride').textContent='Control next Stockfish move: Off';G.override=false;resetGame(true)};
-$('#timeControl').onchange=e=>{const [base,inc]=e.target.value.split(',').map(Number);G.clock={w:base,b:base,inc,running:G.chess.turn(),last:Date.now(),enabled:true};paintClocks()};
+document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{G.playerColor=b.dataset.color;G.orient=G.playerColor;document.querySelectorAll('[data-color]').forEach(x=>{const on=x.dataset.color===G.playerColor;x.classList.toggle('active',on);x.setAttribute('aria-pressed',String(on))});$('#bOverride').textContent='Control next Stockfish move: Off';G.override=false;resetGame(true)});
+function setTimeControl(base,inc=0){if(!Number.isFinite(base)||base<1||base>10800||!Number.isFinite(inc)||inc<0||inc>180) return alert('Enter a valid time: 1 second to 3 hours, increment 0–180 seconds.');G.clock={w:base,b:base,inc,running:G.chess.turn(),last:Date.now(),enabled:true};G.over=null;paintClocks();paintStatus()}
+$('#timeControl').onchange=e=>{const manual=e.target.value==='manual';$('#manualTime').classList.toggle('show',manual);if(!manual){const [base,inc]=e.target.value.split(',').map(Number);setTimeControl(base,inc)}};
+$('#applyManualTime').onclick=()=>{const m=Number($('#manualMinutes').value),s=Number($('#manualSeconds').value);if(!Number.isInteger(m)||!Number.isInteger(s)||m<0||m>180||s<0||s>59||m*60+s<1)return alert('Enter a valid time.');setTimeControl(m*60+s,0)};
 document.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>{const side=b.dataset.clock;G.clock[side]=Math.max(0,G.clock[side]+Number(b.dataset.adjust));paintClocks()});
 setInterval(clockTick,250);
 $('#level').onchange=e=>{G.level=e.target.value;try{localStorage.setItem('sf-level',G.level)}catch(_){}};
