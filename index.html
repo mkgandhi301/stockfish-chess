@@ -374,10 +374,17 @@ function resetGame(toWhite){
 }
 function undo(){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
-  const c=G.chess;let n=Math.min(c.history().length,c.turn()==='w'?2:1);while(n--)c.undo();
+  const c=G.chess;
+  /* Undo the last action and, when needed, the engine reply so the human
+     always gets the move. This works whether the human chose White or Black. */
+  if(c.history().length)c.undo();
+  while(c.history().length&&c.turn()!==G.playerColor)c.undo();
   const h=c.history({verbose:true}),l=h[h.length-1];
+  G.moveTimes=G.moveTimes.slice(0,h.length);G.acc={w:[],b:[]};G.botPending=null;
+  G.clock={w:G.clockBase,b:G.clockBase,inc:G.clockInc,running:c.turn(),last:Date.now(),enabled:true};
   Object.assign(G,{last:l?[l.from,l.to]:null,sel:null,legal:[],quality:null,anaEval:null,anaBest:null,hintMv:null});
-  render();analyse();
+  render();
+  if(c.turn()!==G.playerColor)engineTurn({});else analyse();
 }
 function rewindToPly(ply){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.sel=null;G.legal=[];G.promoOpen=false;$('#promo').hidden=true;
