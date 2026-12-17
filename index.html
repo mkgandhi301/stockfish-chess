@@ -234,7 +234,7 @@ try{const l=localStorage.getItem('sf-level-v2');if(l&&LV[l]){G.level=l;$('#level
 
 /* ---------- 9:45 chess clocks ---------- */
 let clockStartMs=9*60*1000+45*1000;
-const clocks={w:CLOCK_START,b:CLOCK_START};
+const clocks={w:clockStartMs,b:clockStartMs};
 let clockLast=0;
 const clockText=ms=>{const sec=Math.ceil(Math.max(0,ms)/1000);return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')};
 function paintClocks(){
