@@ -375,10 +375,11 @@ function resetGame(toWhite){
 function undo(){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
   const c=G.chess;
-  /* Undo the last action and, when needed, the engine reply so the human
-     always gets the move. This works whether the human chose White or Black. */
+  /* Undo a complete turn: remove the latest move, then remove the
+     opponent's preceding move when needed, leaving the selected player
+     to move. Works for either chosen colour. */
   if(c.history().length)c.undo();
-  while(c.history().length&&c.turn()!==G.playerColor)c.undo();
+  if(c.history().length&&c.turn()!==G.playerColor)c.undo();
   const h=c.history({verbose:true}),l=h[h.length-1];
   G.moveTimes=G.moveTimes.slice(0,h.length);G.acc={w:[],b:[]};G.botPending=null;
   G.clock={w:G.clockBase,b:G.clockBase,inc:G.clockInc,running:c.turn(),last:Date.now(),enabled:true};
@@ -423,8 +424,22 @@ bd.addEventListener('pointermove',e=>{
 const endDrag=(e,cancel)=>{
   const d=G.drag;if(!d)return;G.drag=null;ghostOff();
   if(d.on){
-    const t=cancel?null:document.elementFromPoint(e.clientX,e.clientY),sq=t&&t.closest&&t.closest('.sq');
-    if(sq&&sq.dataset.sq!==d.from&&tryMove(d.from,sq.dataset.sq))return;
+    /* Resolve the destination from the board's live rectangle, not the
+       event target. Pointer capture and fullscreen scaling can make
+       elementFromPoint report a stale/misaligned square on mobile. */
+    let dest=null;
+    if(!cancel){
+      const r=bd.getBoundingClientRect();
+      const x=e.clientX-r.left,y=e.clientY-r.top;
+      if(r.width>0&&r.height>0&&x>=0&&y>=0&&x<r.width&&y<r.height){
+        const col=Math.min(7,Math.floor(x/r.width*8));
+        const row=Math.min(7,Math.floor(y/r.height*8));
+        const file=G.orient==='b'?7-col:col;
+        const rank=G.orient==='b'?row:7-row;
+        dest='abcdefgh'[file]+(rank+1);
+      }
+    }
+    if(dest&&dest!==d.from&&tryMove(d.from,dest))return;
     paintBoard();
   }else if(d.again&&!cancel){G.sel=null;G.legal=[];paintBoard()}
 };
