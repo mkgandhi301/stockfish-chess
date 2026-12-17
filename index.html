@@ -111,6 +111,7 @@ body:has(#bw:fullscreen) main,body.board-only-mode main{display:block}
         <button id="bNew" class="pri">New Game</button>
         <button id="bRestart">Restart</button>
         <button id="bUndo">Undo</button>
+        <button id="bResume" hidden>Resume Stockfish</button>
         <button id="bFlip">Flip Board</button>
         <button id="bResign">Resign</button><button id="bOverride" aria-pressed="false">Control next Stockfish move: Off</button>
         <select id="timeControl" aria-label="Time control"><option value="180,0">3 min</option><option value="300,0" selected>5 min</option><option value="600,0">10 min</option><option value="900,10">15 + 10</option><option value="manual">Manual timing…</option></select>
@@ -212,7 +213,7 @@ const Engine={
 };
 
 /* ---------- Game state ---------- */
-const G={clock:{w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true},clockBase:300,clockInc:0,clockSnapshots:[],playerColor:'w',chess:null,orient:'w',sel:null,legal:[],last:null,thinking:false,over:null,token:0,level:'Casual (~80%)',
+const G={undoPaused:false,clock:{w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true},clockBase:300,clockInc:0,clockSnapshots:[],playerColor:'w',chess:null,orient:'w',sel:null,legal:[],last:null,thinking:false,over:null,token:0,level:'Casual (~80%)',
   eval:null,anaEval:null,anaBest:null,depth:null,pv:'',bm:null,bmL:'Best move',quality:null,hintMv:null,hintOn:false,drag:null,promoOpen:false,fatal:null,override:false,acc:{w:[],b:[]},botPending:null,moveTimes:[],lastAt:{w:'—',b:'—'}};
 try{const l=localStorage.getItem('sf-level');if(l&&LV[l]){G.level=l;$('#level').value=l}G.hintOn=localStorage.getItem('sf-hint')==='1';$('#hintOn').checked=G.hintOn}catch(e){}
 
@@ -376,6 +377,7 @@ function promoAsk(f,t){
     if(b)playerMove(f,t,b.dataset.p);else{G.sel=null;G.legal=[];render()}};
 }
 function resetGame(toWhite){
+  G.undoPaused=false;$('#bResume').hidden=true;
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
   G.chess.reset();G.orient=G.playerColor;
   Object.assign(G,{acc:{w:[],b:[]},botPending:null,moveTimes:[],sel:null,legal:[],last:null,eval:null,anaEval:null,anaBest:null,depth:null,pv:'',bm:null,quality:null,hintMv:null,bmL:'Best move'});
@@ -395,15 +397,21 @@ function syncTrackingToHistory(h){
 function undo(){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
   const c=G.chess;
-  /* Undo exactly one ply per press. If this restores the engine's
-     turn, let Stockfish continue from that position. */
+  /* Remove exactly the latest ply. Do not immediately let Stockfish
+     replace an undone engine move; pause if it is now the engine's turn. */
   if(c.history().length)c.undo();
   const h=c.history({verbose:true}),l=h[h.length-1];
   syncTrackingToHistory(h);G.botPending=null;
   restoreClockSnapshot(h.length);
+  G.undoPaused=c.turn()!==G.playerColor;
+  $('#bResume').hidden=!G.undoPaused;
   Object.assign(G,{last:l?[l.from,l.to]:null,sel:null,legal:[],quality:null,anaEval:null,anaBest:null,hintMv:null});
   render();
-  if(c.turn()!==G.playerColor)engineTurn({});else analyse();
+  if(!G.undoPaused)analyse();
+}
+function resumeEngine(){
+  if(!G.undoPaused||G.chess.turn()===G.playerColor)return;
+  G.undoPaused=false;$('#bResume').hidden=true;engineTurn({});
 }
 function rewindToPly(ply){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.sel=null;G.legal=[];G.promoOpen=false;$('#promo').hidden=true;
@@ -487,6 +495,7 @@ $('#bNew').onclick=()=>resetGame(true);
 $('#overNew').onclick=()=>resetGame(true);
 $('#bRestart').onclick=()=>resetGame(false);
 $('#bUndo').onclick=undo;
+$('#bResume').onclick=resumeEngine;
 $('#bFlip').onclick=()=>{G.orient=G.orient==='w'?'b':'w';render()};
 $('#bResign').onclick=resign;
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('button[data-ply]');if(b)rewindToPly(+b.dataset.ply)});
@@ -541,10 +550,10 @@ $('#tst').onclick=async e=>{
   resetGame(true);G.legal=G.chess.moves({square:'e2',verbose:true});G.sel='e2';tryMove('e2','e4');
   ok('Input locked while engine thinks',!canPlay()&&G.thinking);
   ok('Engine replied automatically',await wait(()=>!G.thinking&&G.chess.history().length===2,90000));
-  /* Seed representative tracking entries and verify a complete-turn undo
-     removes both move counts and timestamps, for either player colour. */
+  /* Seed representative tracking entries and verify one-ply undo
+     removes only the latest move and pauses rather than auto-replying. */
   G.acc={w:[91],b:[88]};G.moveTimes=['12:00:01','12:00:02'];G.lastAt={w:'12:00:01',b:'12:00:02'};
-  const expectedClock=G.clockSnapshots[0];undo();ok('Undo restores the human turn and clears undone accuracy counts',G.chess.history().length===0&&G.chess.turn()===G.playerColor&&G.acc.w.length===0&&G.acc.b.length===0&&G.moveTimes.length===0);ok('Undo restores saved clock instead of starting time',!!expectedClock&&G.clock.w===expectedClock.w&&G.clock.b===expectedClock.b);
+  const expectedClock=G.clockSnapshots[1];undo();ok('Undo removes exactly one ply and does not trigger a replacement engine move',G.chess.history().length===1&&G.chess.turn()===G.playerColor&&G.acc.b.length===0&&G.moveTimes.length===1&&!G.undoPaused);ok('Undo restores the one-ply clock snapshot',!!expectedClock&&G.clock.w===expectedClock.w&&G.clock.b===expectedClock.b);
   resetGame(false);ok('Restart resets to start position',G.chess.fen()===START);
 };
 })();
