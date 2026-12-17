@@ -431,18 +431,24 @@ function select(sq){G.sel=sq;G.legal=G.chess.moves({square:sq,verbose:true});pai
 function ghostOff(){document.querySelectorAll('.ghost').forEach(g=>g.remove())}
 const bd=$('#board');
 bd.addEventListener('contextmenu',e=>e.preventDefault());
+bd.addEventListener('click',e=>{
+  const boardOnly=document.fullscreenElement===boardWrap||document.body.classList.contains('board-only-mode');
+  if(!boardOnly||!canPlay())return;
+  const square=e.target.closest('.sq[data-sq]');if(!square)return;
+  const sq=square.dataset.sq,p=G.chess.get(sq);
+  if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){tryMove(G.sel,sq);return}
+  if(p&&p.color===G.chess.turn())select(sq);
+  else{G.sel=null;G.legal=[];paintBoard()}
+});
+
 bd.addEventListener('pointerdown',e=>{
+  /* In fullscreen, let the browser synthesize a click for each tap.
+     Handling the same touch in pointerdown is unreliable on Android. */
+  const boardOnly=document.fullscreenElement===boardWrap||document.body.classList.contains('board-only-mode');
+  if(boardOnly)return;
   if(!canPlay())return;const s=e.target.closest('.sq');if(!s)return;
   const sq=s.dataset.sq,p=G.chess.get(sq);
   if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){tryMove(G.sel,sq);return}
-  /* Android fullscreen can cancel touch drags around system gestures.
-     Use tap-to-select then tap-to-destination in board-only mode. */
-  const boardOnly=document.fullscreenElement===boardWrap||document.body.classList.contains('board-only-mode');
-  if(boardOnly){
-    if(p&&p.color===G.chess.turn())select(sq);
-    else{G.sel=null;G.legal=[];paintBoard()}
-    return;
-  }
   if(p&&p.color===G.chess.turn()){
     const again=G.sel===sq;select(sq);
     G.drag={from:sq,x:e.clientX,y:e.clientY,on:false,again,piece:pc(p.type,p.color)};
