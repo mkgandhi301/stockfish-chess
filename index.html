@@ -395,11 +395,9 @@ function syncTrackingToHistory(h){
 function undo(){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
   const c=G.chess;
-  /* Undo a complete turn: remove the latest move, then remove the
-     opponent's preceding move when needed, leaving the selected player
-     to move. Works for either chosen colour. */
+  /* Undo exactly one ply per press. If this restores the engine's
+     turn, let Stockfish continue from that position. */
   if(c.history().length)c.undo();
-  if(c.history().length&&c.turn()!==G.playerColor)c.undo();
   const h=c.history({verbose:true}),l=h[h.length-1];
   syncTrackingToHistory(h);G.botPending=null;
   restoreClockSnapshot(h.length);
