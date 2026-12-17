@@ -112,6 +112,7 @@ body:has(#bw:fullscreen) main,body.board-only-mode main{display:block}
         <button id="bUndo">Undo</button>
         <button id="bFlip">Flip Board</button>
         <button id="bResign">Resign</button><button id="bOverride" aria-pressed="false">Control next Stockfish move: Off</button>
+        <select id="playerColor" aria-label="Play as"><option value="w" selected>Play as White</option><option value="b">Play as Black</option></select>
         <select id="timeControl" aria-label="Time control"><option value="60,0">1 min</option><option value="180,2">3 + 2</option><option value="300,0" selected>5 min</option><option value="600,0">10 min</option><option value="900,10">15 + 10</option></select>
         <select id="level" aria-label="Difficulty">
           <option>Beginner</option><option>Easy</option><option selected>Casual (~80%)</option><option>Medium</option><option>Hard</option><option>Expert</option>
@@ -210,7 +211,7 @@ const Engine={
 };
 
 /* ---------- Game state ---------- */
-const G={clock:{w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true},chess:null,orient:'w',sel:null,legal:[],last:null,thinking:false,over:null,token:0,level:'Casual (~80%)',
+const G={clock:{w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true},playerColor:'w',chess:null,orient:'w',sel:null,legal:[],last:null,thinking:false,over:null,token:0,level:'Casual (~80%)',
   eval:null,anaEval:null,anaBest:null,depth:null,pv:'',bm:null,bmL:'Best move',quality:null,hintMv:null,hintOn:false,drag:null,promoOpen:false,fatal:null,override:false,acc:{w:[],b:[]},botPending:null,moveTimes:[],lastAt:{w:'—',b:'—'}};
 try{const l=localStorage.getItem('sf-level');if(l&&LV[l]){G.level=l;$('#level').value=l}G.hintOn=localStorage.getItem('sf-hint')==='1';$('#hintOn').checked=G.hintOn}catch(e){}
 
@@ -218,7 +219,7 @@ const fe=e=>e.mate!=null?(e.mate>0?'+':'−')+'M'+Math.abs(e.mate):(e.cp>0?'+':e
 const toW=(i,fen)=>{const s=fen.split(' ')[1]==='w'?1:-1;return i.type==='mate'?{mate:i.val*s}:{cp:i.val*s}};
 const num=e=>e?(e.mate!=null?Math.sign(e.mate)*1000:Math.max(-1000,Math.min(1000,e.cp))):null;
 const kingSq=col=>{const b=G.chess.board();for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(p&&p.type==='k'&&p.color===col)return 'abcdefgh'[f]+(8-r)}};
-const canPlay=()=>Engine.ready&&!G.fatal&&!G.thinking&&!G.over&&!G.promoOpen&&(G.chess.turn()==='w'||(G.chess.turn()==='b'&&G.override));
+const canPlay=()=>Engine.ready&&!G.fatal&&!G.thinking&&!G.over&&!G.promoOpen&&G.chess.turn()===G.playerColor;
 function pvSan(fen,pv,n=8){
   const t=new Chess(fen),p=fen.split(' '),out=[];let no=+p[5],blk=p[1]==='b';
   for(const u of pv.slice(0,n)){
@@ -309,7 +310,7 @@ function showInfo(i,fen,mode){
   paintPanel();
 }
 async function analyse(){
-  if(!Engine.ready||G.over||G.thinking||G.chess.turn()!=='w')return;
+  if(!Engine.ready||G.over||G.thinking||G.chess.turn()!==G.playerColor)return;
   const a=++G.token,fen=G.chess.fen();G.anaEval=null;G.anaBest=null;G.hintMv=null;
   const r=await Engine.search({fen,depth:14,skill:20,onInfo:i=>{if(G.token===a)showInfo(i,fen,'ana')}});
   if(r&&r.info&&G.token===a&&G.botPending){const after=num(toW(r.info,fen)),before=G.botPending.before,loss=Math.max(0,after-before);G.acc.b.push(Math.max(0,100-Math.min(100,loss*.18)));G.botPending=null;paintSide();}
@@ -324,19 +325,18 @@ function judge(q,info,fen){
   G.quality={san:q.san,label:k[0],cls:k[1],loss};G.acc.w.push(Math.max(0,100-Math.min(100,loss*.18)));
 }
 function playerMove(from,to,promo){
-  const side=G.chess.turn();if(side==='b'&&!G.override)return;
+  const side=G.chess.turn();if(side!==G.playerColor)return;
   const q={base:G.anaEval,best:G.anaBest};
   const mv=G.chess.move({from,to,promotion:promo});if(!mv)return;
   G.moveTimes.push(new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));G.lastAt[side]=G.moveTimes[G.moveTimes.length-1];
-  G.clock[side]+=G.clock.inc;clockSwitch(side==='w'?'b':'w');
-  if(side==='b'){G.override=false;$('#bOverride').textContent='Control next Stockfish move: Off';G.last=[from,to];G.sel=null;G.legal=[];G.token++;checkOver();render();if(!G.over)analyse();return;}
+  G.clock[side]+=G.clock.inc;clockSwitch(G.playerColor==='w'?'b':'w');
   q.san=mv.san;q.played=from+to+(promo||'');
   G.token++;G.sel=null;G.legal=[];G.last=[from,to];G.hintMv=null;G.quality=null;
   if(checkOver()){Engine.cancel();render();return}
   engineTurn(q);
 }
 async function engineTurn(q){
-  if(G.override){G.thinking=false;G.sel=null;G.legal=[];G.bmL='Choose Stockfish move';G.bm='Select a black piece and move it';render();return}
+  if(G.override&&G.chess.turn()==='b'){G.thinking=false;G.sel=null;G.legal=[];G.bmL='Choose Stockfish move';G.bm='Select a black piece and move it';render();return}
   clockSwitch('b');
   const t=G.token,fen=G.chess.fen(),L=LV[G.level];
   G.thinking=true;G.depth=null;G.pv='';G.bm=null;render();
@@ -348,7 +348,7 @@ async function engineTurn(q){
   const mv=G.chess.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
   if(!mv){G.fatal='Stockfish sent an illegal move ('+u+'); no substitute move was played.';render();return}
   if(r.info){judge(q,r.info,fen);G.botPending={before:num(toW(r.info,fen)),at:Date.now()};}
-  G.clock.b+=G.clock.inc;clockSwitch('w');G.last=[mv.from,mv.to];G.lastAt.b=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});G.token++;
+  G.clock.b+=G.clock.inc;clockSwitch(G.playerColor);G.last=[mv.from,mv.to];G.lastAt.b=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});G.token++;
   checkOver();render();analyse();
 }
 function tryMove(from,to){
@@ -365,7 +365,7 @@ function promoAsk(f,t){
 }
 function resetGame(toWhite){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
-  G.chess.reset();if(toWhite)G.orient='w';
+  G.chess.reset();G.orient=G.playerColor;
   Object.assign(G,{acc:{w:[],b:[]},botPending:null,moveTimes:[],sel:null,legal:[],last:null,eval:null,anaEval:null,anaBest:null,depth:null,pv:'',bm:null,quality:null,hintMv:null,bmL:'Best move'});
   G.clock={w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true};render();analyse();
 }
@@ -382,7 +382,7 @@ function rewindToPly(ply){
   for(let i=0;i<Math.max(0,Math.min(ply-1,old.length));i++){const m=old[i];fresh.move({from:m.from,to:m.to,promotion:m.promotion||'q'});}
   G.chess=fresh;G.acc={w:[],b:[]};G.lastAt={w:'—',b:'—'};G.moveTimes=[];G.last=null;G.quality=null;G.anaEval=null;G.anaBest=null;G.hintMv=null;G.botPending=null;
   if(G.chess.history().length){const h=G.chess.history({verbose:true}),m=h[h.length-1];G.last=[m.from,m.to];}
-  if(G.chess.turn()==='b'){G.override=true;$('#bOverride').textContent='Control next Stockfish move: On';$('#bOverride').setAttribute('aria-pressed','true');}render();if(G.chess.turn()==='b'){}else analyse();
+  if(G.chess.turn()!==G.playerColor){G.override=false;$('#bOverride').textContent='Control next Stockfish move: Off';$('#bOverride').setAttribute('aria-pressed','false');}render();if(G.chess.turn()!==G.playerColor)engineTurn({});else analyse();
 }
 function resign(){
   if(G.over||!confirm('Resign this game?'))return;
@@ -448,6 +448,7 @@ $('#bFlip').onclick=()=>{G.orient=G.orient==='w'?'b':'w';render()};
 $('#bResign').onclick=resign;
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('button[data-ply]');if(b)rewindToPly(+b.dataset.ply)});
 $('#bOverride').onclick=()=>{G.override=!G.override;$('#bOverride').textContent='Control next Stockfish move: '+(G.override?'On':'Off');$('#bOverride').setAttribute('aria-pressed',String(G.override));if(G.override&&G.chess.turn()==='b'&&G.thinking){Engine.cancel();G.token++;G.thinking=false;render();}};
+$('#playerColor').onchange=e=>{G.playerColor=e.target.value;G.orient=G.playerColor;$('#bOverride').textContent='Control next Stockfish move: Off';G.override=false;resetGame(true)};
 $('#timeControl').onchange=e=>{const [base,inc]=e.target.value.split(',').map(Number);G.clock={w:base,b:base,inc,running:G.chess.turn(),last:Date.now(),enabled:true};paintClocks()};
 document.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>{const side=b.dataset.clock;G.clock[side]=Math.max(0,G.clock[side]+Number(b.dataset.adjust));paintClocks()});
 setInterval(clockTick,250);
@@ -467,7 +468,7 @@ async function startEngine(){
   try{await Engine.init(m=>{Engine.msg=m;paintStatus()})}
   catch(e){G.fatal='Engine failed to load ('+e.message+'). Check your internet connection and retry.';render();return}
   render();
-  if(G.chess.turn()==='b'&&!G.over&&!G.thinking)engineTurn({});else analyse();
+  if(G.chess.turn()!==G.playerColor&&!G.over&&!G.thinking)engineTurn({});else analyse();
 }
 Engine.onCrash=m=>{G.thinking=false;G.token++;G.fatal='Engine stopped ('+m+'). Retry to reload Stockfish.';render()};
 $('#retry').onclick=startEngine;
