@@ -212,7 +212,7 @@ const Engine={
 };
 
 /* ---------- Game state ---------- */
-const G={clock:{w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true},playerColor:'w',chess:null,orient:'w',sel:null,legal:[],last:null,thinking:false,over:null,token:0,level:'Casual (~80%)',
+const G={clock:{w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true},clockBase:300,clockInc:0,playerColor:'w',chess:null,orient:'w',sel:null,legal:[],last:null,thinking:false,over:null,token:0,level:'Casual (~80%)',
   eval:null,anaEval:null,anaBest:null,depth:null,pv:'',bm:null,bmL:'Best move',quality:null,hintMv:null,hintOn:false,drag:null,promoOpen:false,fatal:null,override:false,acc:{w:[],b:[]},botPending:null,moveTimes:[],lastAt:{w:'—',b:'—'}};
 try{const l=localStorage.getItem('sf-level');if(l&&LV[l]){G.level=l;$('#level').value=l}G.hintOn=localStorage.getItem('sf-hint')==='1';$('#hintOn').checked=G.hintOn}catch(e){}
 
@@ -338,7 +338,7 @@ function playerMove(from,to,promo){
 }
 async function engineTurn(q){
   if(G.override&&G.chess.turn()==='b'){G.thinking=false;G.sel=null;G.legal=[];G.bmL='Choose Stockfish move';G.bm='Select a black piece and move it';render();return}
-  clockSwitch('b');
+  clockSwitch(G.chess.turn());
   const t=G.token,fen=G.chess.fen(),L=LV[G.level];
   G.thinking=true;G.depth=null;G.pv='';G.bm=null;render();
   const [r]=await Promise.all([Engine.search({fen,depth:L.depth,skill:L.skill,onInfo:i=>{if(G.token===t)showInfo(i,fen,'play')}}),new Promise(resolve=>setTimeout(resolve,1700))]);
@@ -369,7 +369,8 @@ function resetGame(toWhite){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
   G.chess.reset();G.orient=G.playerColor;
   Object.assign(G,{acc:{w:[],b:[]},botPending:null,moveTimes:[],sel:null,legal:[],last:null,eval:null,anaEval:null,anaBest:null,depth:null,pv:'',bm:null,quality:null,hintMv:null,bmL:'Best move'});
-  G.clock={w:300,b:300,inc:0,running:'w',last:Date.now(),enabled:true};render();analyse();
+  G.clock={w:G.clockBase,b:G.clockBase,inc:G.clockInc,running:G.playerColor,last:Date.now(),enabled:true};render();
+  if(G.chess.turn()!==G.playerColor)engineTurn({});else analyse();
 }
 function undo(){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
@@ -451,7 +452,7 @@ $('#bResign').onclick=resign;
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('button[data-ply]');if(b)rewindToPly(+b.dataset.ply)});
 $('#bOverride').onclick=()=>{G.override=!G.override;$('#bOverride').textContent='Control next Stockfish move: '+(G.override?'On':'Off');$('#bOverride').setAttribute('aria-pressed',String(G.override));if(G.override&&G.chess.turn()==='b'&&G.thinking){Engine.cancel();G.token++;G.thinking=false;render();}};
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{G.playerColor=b.dataset.color;G.orient=G.playerColor;document.querySelectorAll('[data-color]').forEach(x=>{const on=x.dataset.color===G.playerColor;x.classList.toggle('active',on);x.setAttribute('aria-pressed',String(on))});$('#bOverride').textContent='Control next Stockfish move: Off';G.override=false;resetGame(true)});
-function setTimeControl(base,inc=0){if(!Number.isFinite(base)||base<1||base>10800||!Number.isFinite(inc)||inc<0||inc>180) return alert('Enter a valid time: 1 second to 3 hours, increment 0–180 seconds.');G.clock={w:base,b:base,inc,running:G.chess.turn(),last:Date.now(),enabled:true};G.over=null;paintClocks();paintStatus()}
+function setTimeControl(base,inc=0){if(!Number.isFinite(base)||base<1||base>10800||!Number.isFinite(inc)||inc<0||inc>180) return alert('Enter a valid time: 1 second to 3 hours, increment 0–180 seconds.');G.clockBase=base;G.clockInc=inc;G.clock={w:base,b:base,inc,running:G.chess.turn(),last:Date.now(),enabled:true};G.over=null;paintClocks();paintStatus()}
 $('#timeControl').onchange=e=>{const manual=e.target.value==='manual';$('#manualTime').classList.toggle('show',manual);if(!manual){const [base,inc]=e.target.value.split(',').map(Number);setTimeControl(base,inc)}};
 $('#applyManualTime').onclick=()=>{const m=Number($('#manualMinutes').value),s=Number($('#manualSeconds').value);if(!Number.isInteger(m)||!Number.isInteger(s)||m<0||m>180||s<0||s>59||m*60+s<1)return alert('Enter a valid time.');setTimeControl(m*60+s,0)};
 document.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>{const side=b.dataset.clock;G.clock[side]=Math.max(0,G.clock[side]+Number(b.dataset.adjust));paintClocks()});
