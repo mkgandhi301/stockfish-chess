@@ -372,6 +372,16 @@ function resetGame(toWhite){
   G.clock={w:G.clockBase,b:G.clockBase,inc:G.clockInc,running:G.playerColor,last:Date.now(),enabled:true};render();
   if(G.chess.turn()!==G.playerColor)engineTurn({});else analyse();
 }
+function syncTrackingToHistory(h){
+  const userMoves=h.filter(m=>m.color===G.playerColor).length;
+  const engineMoves=h.length-userMoves;
+  /* acc.w tracks the human and acc.b tracks Stockfish (not board colours). */
+  G.acc.w=G.acc.w.slice(0,userMoves);
+  G.acc.b=G.acc.b.slice(0,engineMoves);
+  G.moveTimes=G.moveTimes.slice(0,h.length);
+  G.lastAt={w:'—',b:'—'};
+  h.forEach((m,i)=>{if(G.moveTimes[i])G.lastAt[m.color]=G.moveTimes[i]});
+}
 function undo(){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
   const c=G.chess;
@@ -381,7 +391,7 @@ function undo(){
   if(c.history().length)c.undo();
   if(c.history().length&&c.turn()!==G.playerColor)c.undo();
   const h=c.history({verbose:true}),l=h[h.length-1];
-  G.moveTimes=G.moveTimes.slice(0,h.length);G.acc={w:[],b:[]};G.botPending=null;
+  syncTrackingToHistory(h);G.botPending=null;
   G.clock={w:G.clockBase,b:G.clockBase,inc:G.clockInc,running:c.turn(),last:Date.now(),enabled:true};
   Object.assign(G,{last:l?[l.from,l.to]:null,sel:null,legal:[],quality:null,anaEval:null,anaBest:null,hintMv:null});
   render();
@@ -391,8 +401,8 @@ function rewindToPly(ply){
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.sel=null;G.legal=[];G.promoOpen=false;$('#promo').hidden=true;
   const old=G.chess.history({verbose:true}),fresh=new Chess();
   for(let i=0;i<Math.max(0,Math.min(ply-1,old.length));i++){const m=old[i];fresh.move({from:m.from,to:m.to,promotion:m.promotion||'q'});}
-  G.chess=fresh;G.acc={w:[],b:[]};G.lastAt={w:'—',b:'—'};G.moveTimes=[];G.last=null;G.quality=null;G.anaEval=null;G.anaBest=null;G.hintMv=null;G.botPending=null;
-  if(G.chess.history().length){const h=G.chess.history({verbose:true}),m=h[h.length-1];G.last=[m.from,m.to];}
+  G.chess=fresh;const kept=fresh.history({verbose:true});syncTrackingToHistory(kept);G.last=null;G.quality=null;G.anaEval=null;G.anaBest=null;G.hintMv=null;G.botPending=null;
+  if(kept.length){const m=kept[kept.length-1];G.last=[m.from,m.to];}
   if(G.chess.turn()!==G.playerColor){G.override=false;$('#bOverride').textContent='Control next Stockfish move: Off';$('#bOverride').setAttribute('aria-pressed','false');}render();if(G.chess.turn()!==G.playerColor)engineTurn({});else analyse();
 }
 function resign(){
@@ -523,7 +533,10 @@ $('#tst').onclick=async e=>{
   resetGame(true);G.legal=G.chess.moves({square:'e2',verbose:true});G.sel='e2';tryMove('e2','e4');
   ok('Input locked while engine thinks',!canPlay()&&G.thinking);
   ok('Engine replied automatically',await wait(()=>!G.thinking&&G.chess.history().length===2,90000));
-  undo();ok('Undo restores the human turn',G.chess.history().length===0&&G.chess.turn()===G.playerColor);
+  /* Seed representative tracking entries and verify a complete-turn undo
+     removes both move counts and timestamps, for either player colour. */
+  G.acc={w:[91],b:[88]};G.moveTimes=['12:00:01','12:00:02'];G.lastAt={w:'12:00:01',b:'12:00:02'};
+  undo();ok('Undo restores the human turn and clears undone accuracy counts',G.chess.history().length===0&&G.chess.turn()===G.playerColor&&G.acc.w.length===0&&G.acc.b.length===0&&G.moveTimes.length===0);
   resetGame(false);ok('Restart resets to start position',G.chess.fen()===START);
 };
 })();
