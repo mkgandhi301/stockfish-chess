@@ -426,29 +426,35 @@ function resign(){
   Engine.cancel();G.token++;G.thinking=false;G.over='You resigned — Stockfish wins.';render();
 }
 
-/* ---------- Input: reliable tap-to-move on mobile and desktop ---------- */
+/* ---------- Input: native touch + mouse square selection ---------- */
 function select(sq){G.sel=sq;G.legal=G.chess.moves({square:sq,verbose:true});paintBoard()}
+function handleSquareTap(sq){
+  if(!canPlay())return;
+  const p=G.chess.get(sq);
+  if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){
+    if(tryMove(G.sel,sq))return;
+  }
+  if(p&&p.color===G.chess.turn()){select(sq);return}
+  G.sel=null;G.legal=[];paintBoard();
+}
 const bd=$('#board');
 bd.addEventListener('contextmenu',e=>e.preventDefault());
-/* Use one pointer path in every layout. Dragging relied on pointer capture and
-   synthetic clicks, which are inconsistent in Android WebViews/fullscreen.
-   A tap selects a piece; a second tap chooses its destination. */
-bd.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='mouse'&&e.button!==0)return;
+/* Android WebViews can inconsistently synthesize pointer/click events after
+   touch-action:none. Handle touchstart directly, and keep pointer input for
+   mouse/pen only. Use coordinates as a fallback if the event target is stale. */
+bd.addEventListener('touchstart',e=>{
   if(!canPlay())return;
-  const square=e.target.closest('.sq[data-sq]');
-  if(!square)return;
+  const t=e.changedTouches&&e.changedTouches[0];if(!t)return;
   e.preventDefault();
-  const sq=square.dataset.sq,p=G.chess.get(sq);
-  if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){
-    tryMove(G.sel,sq);
-    return;
-  }
-  if(p&&p.color===G.chess.turn()){
-    select(sq);
-    return;
-  }
-  G.sel=null;G.legal=[];paintBoard();
+  let el=e.target&&e.target.closest?e.target.closest('.sq[data-sq]'):null;
+  if(!el)el=document.elementFromPoint(t.clientX,t.clientY)?.closest('.sq[data-sq]');
+  if(el)handleSquareTap(el.dataset.sq);
+},{passive:false});
+bd.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch')return;
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  const el=e.target.closest('.sq[data-sq]');if(!el)return;
+  e.preventDefault();handleSquareTap(el.dataset.sq);
 });
 /* ---------- Controls ---------- */
 const boardWrap=$('#bw'),boardOnlyBtn=$('#boardOnlyBtn');
