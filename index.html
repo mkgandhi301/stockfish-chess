@@ -435,6 +435,14 @@ bd.addEventListener('pointerdown',e=>{
   if(!canPlay())return;const s=e.target.closest('.sq');if(!s)return;
   const sq=s.dataset.sq,p=G.chess.get(sq);
   if(G.sel&&G.sel!==sq&&G.legal.some(m=>m.to===sq)){tryMove(G.sel,sq);return}
+  /* Android fullscreen can cancel touch drags around system gestures.
+     Use tap-to-select then tap-to-destination in board-only mode. */
+  const boardOnly=document.fullscreenElement===boardWrap||document.body.classList.contains('board-only-mode');
+  if(boardOnly){
+    if(p&&p.color===G.chess.turn())select(sq);
+    else{G.sel=null;G.legal=[];paintBoard()}
+    return;
+  }
   if(p&&p.color===G.chess.turn()){
     const again=G.sel===sq;select(sq);
     G.drag={from:sq,x:e.clientX,y:e.clientY,on:false,again,piece:pc(p.type,p.color)};
