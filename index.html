@@ -419,13 +419,15 @@ function resetGame(){
 }
 function undo(){
   if(!G.chess)return;
+  /* Settle elapsed time before changing the side to move; keep both remaining times. */
+  clockSwitch(null);
   Engine.cancel();G.token++;G.thinking=false;G.over=null;G.promoOpen=false;$('#promo').hidden=true;
   const c=G.chess;
   /* Undo exactly one ply per click; a second click undoes the preceding move. */
   if(c.history().length)c.undo();
   const h=c.history({verbose:true}),l=h[h.length-1];
   G.moveTimes=G.moveTimes.slice(0,h.length);recalcLastAt();G.acc={me:[],bot:[]};G.botPending=null;
-  G.clock=mkClock();startClock();
+  startClock();
   Object.assign(G,{last:l?[l.from,l.to]:null,sel:null,legal:[],quality:null,anaEval:null,anaBest:null,hintMv:null});
   render();
   /* Do not auto-reply after undo: leave the position paused so another click can undo the other side. */
